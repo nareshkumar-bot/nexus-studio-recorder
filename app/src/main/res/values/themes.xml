@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.NexusStudioRecorder" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#F5F3FF</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

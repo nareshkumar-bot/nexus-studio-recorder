@@ -1,0 +1,4 @@
+<paths>
+    <external-path name="movies" path="Movies/" />
+    <external-files-path name="ext_movies" path="Movies/" />
+</paths>
