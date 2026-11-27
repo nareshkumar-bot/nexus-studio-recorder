@@ -81,7 +81,7 @@ class AppPrefs(context: Context) {
     }
 
     fun loadUser(): UserProfile = UserProfile(
-        isLoggedIn = prefs.getBoolean("isLoggedIn", false),
+        isLoggedIn = prefs.getBoolean("isLoggedIn", true),
         name = prefs.getString("userName", "Nexus Creator") ?: "Nexus Creator",
         email = prefs.getString("userEmail", "") ?: "",
         provider = prefs.getString("userProvider", "Email") ?: "Email"

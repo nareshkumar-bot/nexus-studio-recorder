@@ -48,14 +48,9 @@ fun RecordingsScreen(
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Refresh", tint = NexusPurple) }
         }
         Spacer(Modifier.height(10.dp))
-
         if (recordings.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.VideoLibrary, null, tint = NexusPurpleLight, modifier = Modifier.size(56.dp))
-                    Spacer(Modifier.height(10.dp))
-                    Text("No recordings found in Movies/Nexus", color = NexusSubtext)
-                }
+                Text("No recordings found in Movies/Nexus", color = NexusSubtext)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -65,20 +60,13 @@ fun RecordingsScreen(
                         Box {
                             IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = NexusSubtext) }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(Icons.Default.PlayArrow, null) },
-                                    onClick = { menuOpen = false; onPlay(item) })
-                                DropdownMenuItem(text = { Text("Trim Video") }, leadingIcon = { Icon(Icons.Default.ContentCut, null) },
-                                    onClick = { menuOpen = false; trimTarget = item })
-                                DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
-                                    onClick = { menuOpen = false; renameTarget = item })
-                                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) },
-                                    onClick = { menuOpen = false; MediaUtils.shareRecording(context, item) })
-                                DropdownMenuItem(text = { Text("Delete", color = Color(0xFFDC2626)) }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = Color(0xFFDC2626)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        MediaUtils.deleteRecording(context, item)
-                                        onRefresh()
-                                    })
+                                DropdownMenuItem(text = { Text("Play") }, onClick = { menuOpen = false; onPlay(item) })
+                                DropdownMenuItem(text = { Text("Trim Video") }, onClick = { menuOpen = false; trimTarget = item })
+                                DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renameTarget = item })
+                                DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; MediaUtils.shareRecording(context, item) })
+                                DropdownMenuItem(text = { Text("Delete", color = Color(0xFFDC2626)) }, onClick = {
+                                    menuOpen = false; MediaUtils.deleteRecording(context, item); onRefresh()
+                                })
                             }
                         }
                     }
@@ -86,3 +74,102 @@ fun RecordingsScreen(
             }
         }
     }
+    renameTarget?.let { item ->
+        var text by remember { mutableStateOf(item.name.removeSuffix(".mp4")) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename Recording", fontWeight = FontWeight.Bold) },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("File name") }) },
+            confirmButton = {
+                Button(onClick = {
+                    if (text.isNotBlank()) { MediaUtils.renameRecording(context, item, text.trim()); onRefresh() }
+                    renameTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        )
+    }
+    trimTarget?.let { item ->
+        val totalSec = (item.durationMs / 1000L).coerceAtLeast(2L).toFloat()
+        var startSec by remember { mutableStateOf(0f) }
+        var endSec by remember { mutableStateOf(totalSec) }
+        var trimming by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!trimming) trimTarget = null },
+            title = { Text("Trim Video", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text("Start: ${RecordingState.formatDuration(startSec.toLong())}")
+                    Slider(value = startSec, onValueChange = { startSec = it.coerceAtMost(endSec - 1f) }, valueRange = 0f..totalSec)
+                    Text("End: ${RecordingState.formatDuration(endSec.toLong())}")
+                    Slider(value = endSec, onValueChange = { endSec = it.coerceAtLeast(startSec + 1f) }, valueRange = 0f..totalSec)
+                    if (trimming) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                Button(enabled = !trimming, onClick = {
+                    trimming = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { MediaUtils.trimVideo(context, item.uri, (startSec * 1000).toLong(), (endSec * 1000).toLong()) }
+                        trimming = false; trimTarget = null; onRefresh()
+                        Toast.makeText(context, if (ok) "Trimmed video saved!" else "Trim failed", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Save Trim") }
+            },
+            dismissButton = { TextButton(enabled = !trimming, onClick = { trimTarget = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+fun VideoPlayerDialog(item: RecordingItem, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
+        text = {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoURI(item.uri)
+                        val ctrl = MediaController(ctx); ctrl.setAnchorView(this); setMediaController(ctrl)
+                        setOnPreparedListener { start() }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(14.dp))
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+fun ToolsScreen(
+    isOverlayRunning: Boolean, storage: StorageInfo,
+    onToggleOverlay: () -> Unit, onScreenshot: () -> Unit,
+    onOpenRecordings: () -> Unit, onBatteryStability: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Text("Studio Tools", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToolCard(Modifier.weight(1f), Icons.Default.Widgets, "Floating Panel", if (isOverlayRunning) "Active" else "Tap to enable", onToggleOverlay)
+            ToolCard(Modifier.weight(1f), Icons.Default.CameraAlt, "Screenshot", "Instant capture", onScreenshot)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToolCard(Modifier.weight(1f), Icons.Default.ContentCut, "Video Trimmer", "Cut & export MP4", onOpenRecordings)
+            ToolCard(Modifier.weight(1f), Icons.Default.BatteryChargingFull, "Stability Boost", "Disable battery limit", onBatteryStability)
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(modifier: Modifier, icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(modifier = modifier.height(124.dp).clickable { onClick() }, shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple) }
+            Column { Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(subtitle, color = NexusSubtext, fontSize = 11.sp) }
+        }
+    }
+}
