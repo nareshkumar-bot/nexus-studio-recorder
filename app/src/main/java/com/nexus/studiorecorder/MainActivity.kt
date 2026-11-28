@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
 
         BackHandler(enabled = currentTab != "home") { currentTab = "home" }
 
-        LaunchedEffect(isRec, currentTab) {
+        val recVer by RecordingState.recordingsVersion.collectAsState(); LaunchedEffect(isRec, currentTab, recVer) {
             if (prevRec && !isRec) AdManager.showInterstitialIfReady(this@MainActivity)
             prevRec = isRec
             recordings = withContext(Dispatchers.IO) { MediaUtils.listRecordings(this@MainActivity) }
