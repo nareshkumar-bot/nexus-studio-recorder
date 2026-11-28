@@ -1,13 +1,9 @@
 package com.nexus.studiorecorder.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -17,116 +13,88 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexus.studiorecorder.data.MediaUtils
 import com.nexus.studiorecorder.data.RecorderConfig
-import com.nexus.studiorecorder.data.UserProfile
 
 @Composable
 fun SettingsScreen(
-    config: RecorderConfig,
-    user: UserProfile,
-    onUpdateConfig: (RecorderConfig) -> Unit,
-    onBack: () -> Unit,
-    onBatteryOptimization: () -> Unit,
-    onOpenProfile: () -> Unit
+    config: RecorderConfig, isAdFree: Boolean,
+    onUpdateConfig: (RecorderConfig) -> Unit, onBack: () -> Unit,
+    onBatteryOptimization: () -> Unit, onOpenAccount: () -> Unit, onSubscribe59: () -> Unit
 ) {
+    val context = LocalContext.current
     var pickerTitle by remember { mutableStateOf<String?>(null) }
     var pickerOptions by remember { mutableStateOf<List<String>>(emptyList()) }
     var pickerOnSelect by remember { mutableStateOf<(String) -> Unit>({}) }
-
-    fun openPicker(title: String, options: List<String>, onSelect: (String) -> Unit) {
-        pickerTitle = title; pickerOptions = options; pickerOnSelect = onSelect
+    fun openPicker(t: String, opts: List<String>, onSel: (String) -> Unit) {
+        pickerTitle = t; pickerOptions = opts; pickerOnSelect = onSel
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }
                 Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             }
-            Box(
-                modifier = Modifier.size(38.dp).clip(CircleShape).background(NexusIconTintBg)
-                    .border(1.5.dp, Color(0xFFC4B5FD), CircleShape).clickable { onOpenProfile() },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Person, "Profile", tint = NexusPurple) }
+            Box(Modifier.size(38.dp).clip(CircleShape).background(NexusIconTintBg).border(1.5.dp, Color(0xFFC4B5FD), CircleShape).clickable { onOpenAccount() },
+                contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, "Account", tint = NexusPurple) }
         }
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { NexusBrandLogo(compact = true) }
 
-        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            NexusBrandLogo(compact = true)
-        }
-
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text("VIDEO CONFIGURATION", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
 
-        SettingRowCard(Icons.Default.Hd, "Resolution", null, config.resolution) {
-            openPicker("Resolution", listOf("720p (HD)", "1080p (FHD)", "1440p (QHD)", "Native")) {
-                onUpdateConfig(config.copy(resolution = it))
-            }
+        SettingRowCard(Icons.Default.Hd, "Resolution", "Supports up to real 2K & 4K (device encoder)", config.resolution) {
+            openPicker("Resolution", listOf("Auto", "720p (HD)", "1080p (FHD)", "2K (1440p)", "4K (2160p)")) { onUpdateConfig(config.copy(resolution = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.HighQuality, "Video quality", "Higher quality means larger video file sizes", "${config.bitrateMbps} Mbps") {
-            openPicker("Video quality", listOf("8 Mbps", "16 Mbps", "24 Mbps", "35 Mbps", "50 Mbps")) {
-                onUpdateConfig(config.copy(bitrateMbps = it.substringBefore(" ").toIntOrNull() ?: 24))
-            }
+        SettingRowCard(Icons.Default.HighQuality, "Video quality", "Higher bitrate = sharper video (Auto to 32 Mbps)", config.bitrateLabel) {
+            openPicker("Video quality", MediaUtils.bitrateOptions) { onUpdateConfig(config.copy(bitrateLabel = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Speed, "Frame rate", "Higher frame rate makes videos smoother but uses more CPU", config.fps) {
-            openPicker("Frame rate", listOf("30 FPS", "60 FPS", "90 FPS", "120 FPS", "Max Support")) {
-                onUpdateConfig(config.copy(fps = it))
-            }
+        SettingRowCard(Icons.Default.Speed, "Frame rate", "Auto, 30–185+ FPS (adapts to display support)", config.fps) {
+            openPicker("Frame rate", MediaUtils.getFpsOptions(context)) { onUpdateConfig(config.copy(fps = it)) }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingCompactCard(Modifier.weight(1f), Icons.Default.ScreenRotation, "Orientation", config.orientation) {
-                openPicker("Orientation", listOf("Auto", "Portrait", "Landscape")) {
-                    onUpdateConfig(config.copy(orientation = it))
-                }
+                openPicker("Orientation", listOf("Auto", "Portrait", "Landscape")) { onUpdateConfig(config.copy(orientation = it)) }
             }
             SettingCompactCard(Modifier.weight(1f), Icons.Default.Mic, "Audio source", config.audioSource) {
-                openPicker("Audio source", listOf("Internal audio", "Microphone", "Internal + Mic", "Mute")) {
-                    onUpdateConfig(config.copy(audioSource = it))
-                }
+                openPicker("Audio source", listOf("Internal audio", "Microphone", "Internal + Mic", "Mute")) { onUpdateConfig(config.copy(audioSource = it)) }
             }
         }
-        Spacer(Modifier.height(20.dp))
-        Text("STABILITY OPTIONS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("PERFORMANCE & STABILITY", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
 
-        SettingRowCard(Icons.Default.PauseCircle, "Recording mode", null, config.recordingMode) {
-            openPicker("Recording mode", listOf("Default", "Performance")) {
-                onUpdateConfig(config.copy(recordingMode = it))
-            }
+        SettingRowCard(Icons.Default.SportsEsports, "Recording mode", "Gaming (No Lag) or Low Device (Ultra Light)", config.recordingMode) {
+            openPicker("Recording mode", listOf("Default", "Gaming (No Lag)", "Low Device (Ultra Light)")) { onUpdateConfig(config.copy(recordingMode = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.BatteryChargingFull, "Avoid unexpected stop", "Strengthen recording stability by turning off system battery optimization for this app", null) {
-            onBatteryOptimization()
+        SettingRowCard(Icons.Default.Adjust, "Floating bubble size", "Auto-snaps to screen edge during recording", config.bubbleSize) {
+            openPicker("Floating bubble size", listOf("Small", "Medium", "Large")) { onUpdateConfig(config.copy(bubbleSize = it)) }
         }
+        Spacer(Modifier.height(10.dp))
+        SettingRowCard(Icons.Default.BatteryChargingFull, "Avoid unexpected stop", "Turn off battery optimization for stable recording", null) { onBatteryOptimization() }
         Spacer(Modifier.height(10.dp))
         SettingRowCard(Icons.Default.Folder, "Output directory", null, config.outputDir) {}
 
-        Spacer(Modifier.height(20.dp))
-        Text("APP & ACCOUNT", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("APP & PRO", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
 
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Widgets, null, tint = NexusPurple)
-                    }
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(Icons.Default.Widgets, null, tint = NexusPurple) }
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Floating controls", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Show bubble during recording", fontSize = 12.sp, color = NexusSubtext)
-                    }
+                    Column { Text("Floating controls", fontWeight = FontWeight.Bold, fontSize = 15.sp); Text("Show bubble on recording", fontSize = 12.sp, color = NexusSubtext) }
                 }
                 Switch(checked = config.floatingControls, onCheckedChange = { onUpdateConfig(config.copy(floatingControls = it)) })
             }
@@ -136,8 +104,8 @@ fun SettingsScreen(
             openPicker("Theme", listOf("Light", "Dark")) { onUpdateConfig(config.copy(themeMode = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.AccountCircle, "Account (${user.name})", user.email.ifBlank { "Manage your profile" }, user.provider) {
-            onOpenProfile()
+        SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools remain 100% Free", if (isAdFree) "Active" else "₹59/mo") {
+            if (!isAdFree) onSubscribe59()
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -147,7 +115,7 @@ fun SettingsScreen(
             onDismissRequest = { pickerTitle = null },
             title = { Text(title, fontWeight = FontWeight.Bold) },
             text = {
-                Column {
+                Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     pickerOptions.forEach { opt ->
                         TextButton(onClick = { pickerOnSelect(opt); pickerTitle = null }, modifier = Modifier.fillMaxWidth()) {
                             Text(opt, modifier = Modifier.fillMaxWidth(), color = NexusPurple, fontSize = 15.sp)
@@ -162,16 +130,10 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingRowCard(icon: ImageVector, title: String, desc: String?, value: String?, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
+    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }, shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = NexusPurple)
-            }
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -184,42 +146,12 @@ private fun SettingRowCard(icon: ImageVector, title: String, desc: String?, valu
 
 @Composable
 private fun SettingCompactCard(modifier: Modifier, icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
-    Card(
-        modifier = modifier.clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
+    Card(modifier = modifier.clickable { onClick() }, shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = NexusPurple, modifier = Modifier.size(20.dp))
-            }
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(10.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(value, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusPurple)
-            }
+            Column { Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(value, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusPurple) }
         }
     }
-}
-
-@Composable
-fun ProfileDialog(user: UserProfile, onSave: (String, String) -> Unit, onLogout: () -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(user.name) }
-    var email by remember { mutableStateOf(user.email) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Account & Profile", fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true)
-                Spacer(Modifier.height(10.dp))
-                Text("Signed in via: ${user.provider}", fontSize = 12.sp, color = NexusSubtext)
-            }
-        },
-        confirmButton = { Button(onClick = { onSave(name, email); onDismiss() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { onLogout(); onDismiss() }) { Text("Log Out", color = Color(0xFFDC2626)) } }
-    )
 }

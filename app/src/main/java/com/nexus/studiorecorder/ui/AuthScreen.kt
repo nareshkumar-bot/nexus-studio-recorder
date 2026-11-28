@@ -1,18 +1,11 @@
 package com.nexus.studiorecorder.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,182 +17,149 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.nexus.studiorecorder.data.AppPrefs
 import com.nexus.studiorecorder.data.UserProfile
 
 @Composable
-fun AuthScreen(prefs: AppPrefs, onAuthSuccess: (UserProfile) -> Unit) {
-    var mode by remember { mutableStateOf("login") } // login, signup, forgot
+fun AccountTabScreen(
+    prefs: AppPrefs,
+    user: UserProfile,
+    isAdFree: Boolean,
+    onUserChanged: (UserProfile) -> Unit,
+    onGoogleSignInClick: () -> Unit,
+    onSubscribe59Click: () -> Unit,
+    onRestorePurchaseClick: () -> Unit
+) {
+    val auth = remember { FirebaseAuth.getInstance() }
+    var mode by remember { mutableStateOf("login") }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var isError by remember { mutableStateOf(false) }
-    var showGoogleDialog by remember { mutableStateOf(false) }
+    var showPass by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var isErr by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 36.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(16.dp))
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(NexusPurpleGradient),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("N", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-        }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Text("Account & Pro", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(14.dp))
-        Text("NEXUS", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = NexusIndigo, letterSpacing = 2.sp)
-        Text("STUDIO RECORDER", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NexusPurple, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(28.dp))
 
-        Text(
-            text = when (mode) {
-                "signup" -> "Create Account"
-                "forgot" -> "Reset Password"
-                else -> "Welcome Back"
-            },
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = NexusIndigo
-        )
-        Spacer(Modifier.height(18.dp))
-
-        if (mode == "signup") {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Full Name") },
-                leadingIcon = { Icon(Icons.Default.Person, null, tint = NexusPurple) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email Address") },
-            leadingIcon = { Icon(Icons.Default.Email, null, tint = NexusPurple) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(if (mode == "forgot") "New Password" else "Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, null, tint = NexusPurple) },
-            trailingIcon = {
-                IconButton(onClick = { showPassword = !showPassword }) {
-                    Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, null, tint = NexusSubtext)
+        Card(shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(4.dp)) {
+            Box(Modifier.fillMaxWidth().background(NexusPurpleGradient).padding(18.dp)) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.WorkspacePremium, null, tint = Color(0xFFFDE047))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isAdFree) "Ad-Free Pro Active" else "Remove All Ads — ₹59/mo", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("All recording tools, 2K/4K, Gaming Mode & Trimmer are 100% Free. Upgrade only if you want zero ads!", color = Color(0xFFEDE9FE), fontSize = 12.sp)
+                    if (!isAdFree) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onSubscribe59Click, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = NexusPurple), shape = RoundedCornerShape(14.dp)) {
+                                Text("Remove Ads ₹59", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = onRestorePurchaseClick) { Text("Restore", color = Color.White) }
+                        }
+                    }
                 }
-            },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (mode == "login") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { mode = "forgot"; message = null }) {
-                    Text("Forgot Password?", color = NexusPurple, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        if (user.isLoggedIn) {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(68.dp).clip(CircleShape).background(NexusIconTintBg), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Person, null, tint = NexusPurple, modifier = Modifier.size(36.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(user.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(user.email, fontSize = 13.sp, color = NexusSubtext)
+                    Spacer(Modifier.height(6.dp))
+                    AssistChip(onClick = {}, label = { Text("Signed in via ${user.provider}") })
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = { auth.signOut(); prefs.logout(); onUserChanged(prefs.loadUser()) },
+                        shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFFEF4444))
+                    ) { Text("Sign Out", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold) }
                 }
             }
         } else {
-            Spacer(Modifier.height(16.dp))
-        }
-
-        message?.let {
-            Text(it, color = if (isError) Color(0xFFDC2626) else Color(0xFF059669), fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-        }
-
-        Button(
-            onClick = {
-                if (email.isBlank() || !email.contains("@")) {
-                    isError = true; message = "Please enter a valid email address"; return@Button
-                }
-                if (password.length < 4) {
-                    isError = true; message = "Password must be at least 4 characters"; return@Button
-                }
-                when (mode) {
-                    "signup" -> onAuthSuccess(prefs.registerUser(name, email, password))
-                    "forgot" -> {
-                        prefs.resetPassword(email, password)
-                        isError = false; message = "Password updated! You can sign in now."; mode = "login"
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(when (mode) { "signup" -> "Create Account"; "forgot" -> "Reset Password"; else -> "Sign In to Nexus" },
+                        fontSize = 19.sp, fontWeight = FontWeight.Bold, color = NexusIndigo)
+                    Spacer(Modifier.height(14.dp))
+                    if (mode == "signup") {
+                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(10.dp))
                     }
-                    else -> {
-                        val (ok, msg) = prefs.loginUser(email, password)
-                        if (ok) onAuthSuccess(prefs.loadUser()) else { isError = true; message = msg }
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    if (mode != "forgot") {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true,
+                            visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { IconButton(onClick = { showPass = !showPass }) { Icon(if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility, null) } },
+                            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+                        )
                     }
+                    if (mode == "login") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { mode = "forgot"; msg = null }) { Text("Forgot Password?", color = NexusPurple, fontSize = 12.sp) }
+                        }
+                    } else Spacer(Modifier.height(12.dp))
+
+                    msg?.let { Text(it, color = if (isErr) Color(0xFFDC2626) else Color(0xFF059669), fontSize = 12.sp); Spacer(Modifier.height(8.dp)) }
+
+                    Button(
+                        enabled = !loading,
+                        onClick = {
+                            if (email.isBlank() || !email.contains("@")) { isErr = true; msg = "Enter a valid email"; return@Button }
+                            loading = true; msg = null
+                            when (mode) {
+                                "forgot" -> auth.sendPasswordResetEmail(email.trim()).addOnCompleteListener { t ->
+                                    loading = false; isErr = !t.isSuccessful
+                                    msg = if (t.isSuccessful) "Reset link sent to your email!" else (t.exception?.message ?: "Failed")
+                                }
+                                "signup" -> auth.createUserWithEmailAndPassword(email.trim(), password).addOnCompleteListener { t ->
+                                    loading = false
+                                    if (t.isSuccessful) {
+                                        val display = name.ifBlank { email.substringBefore("@") }
+                                        t.result.user?.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(display).build())
+                                        onUserChanged(prefs.saveUser(display, email.trim(), "Firebase Email"))
+                                    } else { isErr = true; msg = t.exception?.message ?: "Signup failed" }
+                                }
+                                else -> auth.signInWithEmailAndPassword(email.trim(), password).addOnCompleteListener { t ->
+                                    loading = false
+                                    if (t.isSuccessful) {
+                                        val u = t.result.user
+                                        onUserChanged(prefs.saveUser(u?.displayName ?: email.substringBefore("@"), u?.email ?: email, "Firebase Email"))
+                                    } else { isErr = true; msg = t.exception?.message ?: "Login failed" }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NexusPurple)
+                    ) { Text(if (loading) "Please wait..." else when (mode) { "signup" -> "Create Account"; "forgot" -> "Send Reset Link"; else -> "Sign In" }, fontWeight = FontWeight.Bold) }
+
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = onGoogleSignInClick, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                        Text("G", color = Color(0xFFEA4335), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Continue with Google", color = NexusIndigo, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = if (mode == "signup") "Already have an account? Sign In" else "New here? Create Account",
+                        color = NexusPurple, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.clickable { mode = if (mode == "signup") "login" else "signup"; msg = null }
+                    )
                 }
-            },
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NexusPurple)
-        ) {
-            Text(
-                text = when (mode) { "signup" -> "Create Account"; "forgot" -> "Update Password"; else -> "Sign In" },
-                fontSize = 16.sp, fontWeight = FontWeight.Bold
-            )
+            }
         }
-
-        Spacer(Modifier.height(16.dp))
-        OutlinedButton(
-            onClick = { showGoogleDialog = true },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-        ) {
-            Text("G", color = Color(0xFFEA4335), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-            Spacer(Modifier.width(10.dp))
-            Text("Continue with Google", color = NexusIndigo, fontWeight = FontWeight.SemiBold)
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (mode == "signup") "Already have an account? " else "Don't have an account? ", color = NexusSubtext, fontSize = 14.sp)
-            Text(
-                text = if (mode == "signup") "Sign In" else "Create Account",
-                color = NexusPurple, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                modifier = Modifier.clickable { mode = if (mode == "signup") "login" else "signup"; message = null }
-            )
-        }
-    }
-
-    if (showGoogleDialog) {
-        var gName by remember { mutableStateOf("Nexus Creator") }
-        var gEmail by remember { mutableStateOf("creator@gmail.com") }
-        AlertDialog(
-            onDismissRequest = { showGoogleDialog = false },
-            title = { Text("Google Sign-In", fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    OutlinedTextField(value = gName, onValueChange = { gName = it }, label = { Text("Name") }, singleLine = true)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = gEmail, onValueChange = { gEmail = it }, label = { Text("Gmail") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showGoogleDialog = false
-                    onAuthSuccess(prefs.loginWithGoogle(gName.ifBlank { "Google User" }, gEmail.ifBlank { "user@gmail.com" }))
-                }) { Text("Continue") }
-            },
-            dismissButton = { TextButton(onClick = { showGoogleDialog = false }) { Text("Cancel") } }
-        )
     }
 }
