@@ -58,7 +58,7 @@ class AppPrefs(context: Context) {
         recordingMode = prefs.getString("recordingMode", "Default") ?: "Default",
         bubbleSize = prefs.getString("bubbleSize", "Small") ?: "Small",
         floatingControls = prefs.getBoolean("floatingControls", true),
-        themeMode = prefs.getString("themeMode", "Light") ?: "Light"
+        themeMode = prefs.getString("themeMode", "Light") ?: "Light", outputDir = prefs.getString("outputDir", "Internal Storage / Movies / Nexus") ?: "Internal Storage / Movies / Nexus"
     )
 
     fun saveConfig(c: RecorderConfig) {
@@ -67,7 +67,7 @@ class AppPrefs(context: Context) {
             .putString("fps", c.fps).putString("orientation", c.orientation)
             .putString("audioSource", c.audioSource).putString("recordingMode", c.recordingMode)
             .putString("bubbleSize", c.bubbleSize).putBoolean("floatingControls", c.floatingControls)
-            .putString("themeMode", c.themeMode).apply()
+            .putString("themeMode", c.themeMode).putString("outputDir", c.outputDir).apply()
     }
 
     fun isAdFree(): Boolean = prefs.getBoolean("isAdFree", false)
@@ -131,7 +131,7 @@ object MediaUtils {
         try {
             context.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI, proj, sel,
-                arrayOf("%Nexus%"), "${MediaStore.Video.Media.DATE_ADDED} DESC"
+                arrayOf("%${AppPrefs(context).loadConfig().outputDir.substringAfterLast("/").trim().ifBlank { "Nexus" }}%"), "${MediaStore.Video.Media.DATE_ADDED} DESC"
             )?.use { c ->
                 val idC = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
                 val nameC = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)

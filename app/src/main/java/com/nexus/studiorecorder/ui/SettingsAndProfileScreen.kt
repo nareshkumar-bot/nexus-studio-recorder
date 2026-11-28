@@ -1,5 +1,7 @@
 package com.nexus.studiorecorder.ui
 
+import android.content.Context
+import android.os.PowerManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +29,9 @@ fun SettingsScreen(
     onBatteryOptimization: () -> Unit, onOpenAccount: () -> Unit, onSubscribe59: () -> Unit
 ) {
     val context = LocalContext.current
+    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    var batteryIgnored by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
+    var showFolderDialog by remember { mutableStateOf(false) }
     var pickerTitle by remember { mutableStateOf<String?>(null) }
     var pickerOptions by remember { mutableStateOf<List<String>>(emptyList()) }
     var pickerOnSelect by remember { mutableStateOf<(String) -> Unit>({}) }
@@ -49,15 +54,15 @@ fun SettingsScreen(
         Text("VIDEO CONFIGURATION", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
 
-        SettingRowCard(Icons.Default.Hd, "Resolution", "Supports up to real 2K & 4K (device encoder)", config.resolution) {
+        SettingRowCard(Icons.Default.Hd, "Resolution", "Up to real 2K & 4K (hardware encoder)", config.resolution) {
             openPicker("Resolution", listOf("Auto", "720p (HD)", "1080p (FHD)", "2K (1440p)", "4K (2160p)")) { onUpdateConfig(config.copy(resolution = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.HighQuality, "Video quality", "Higher bitrate = sharper video (Auto to 32 Mbps)", config.bitrateLabel) {
+        SettingRowCard(Icons.Default.HighQuality, "Video quality", "Auto to 32 Mbps", config.bitrateLabel) {
             openPicker("Video quality", MediaUtils.bitrateOptions) { onUpdateConfig(config.copy(bitrateLabel = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Speed, "Frame rate", "Auto, 30–185+ FPS (adapts to display support)", config.fps) {
+        SettingRowCard(Icons.Default.Speed, "Frame rate", "Auto, 30–185+ FPS", config.fps) {
             openPicker("Frame rate", MediaUtils.getFpsOptions(context)) { onUpdateConfig(config.copy(fps = it)) }
         }
         Spacer(Modifier.height(10.dp))
@@ -73,22 +78,30 @@ fun SettingsScreen(
         Text("PERFORMANCE & STABILITY", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
 
-        SettingRowCard(Icons.Default.SportsEsports, "Recording mode", "Gaming (No Lag) or Low Device (Ultra Light)", config.recordingMode) {
+        SettingRowCard(Icons.Default.SportsEsports, "Recording mode", "Gaming (No Lag) or Low Device", config.recordingMode) {
             openPicker("Recording mode", listOf("Default", "Gaming (No Lag)", "Low Device (Ultra Light)")) { onUpdateConfig(config.copy(recordingMode = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Adjust, "Floating bubble size", "Auto-snaps to screen edge during recording", config.bubbleSize) {
+        SettingRowCard(Icons.Default.Adjust, "Floating bubble size", "Auto-snaps to screen edge", config.bubbleSize) {
             openPicker("Floating bubble size", listOf("Small", "Medium", "Large")) { onUpdateConfig(config.copy(bubbleSize = it)) }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.BatteryChargingFull, "Avoid unexpected stop", "Turn off battery optimization for stable recording", null) { onBatteryOptimization() }
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(Icons.Default.BatteryChargingFull, null, tint = NexusPurple) }
+                    Spacer(Modifier.width(12.dp))
+                    Column { Text("Avoid unexpected stop", fontWeight = FontWeight.Bold, fontSize = 15.sp); Text("Turn off battery limit", fontSize = 12.sp, color = NexusSubtext) }
+                }
+                Switch(checked = batteryIgnored, onCheckedChange = { onBatteryOptimization(); batteryIgnored = pm.isIgnoringBatteryOptimizations(context.packageName) })
+            }
+        }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Folder, "Output directory", null, config.outputDir) {}
+        SettingRowCard(Icons.Default.Folder, "Output directory (Tap to edit)", null, config.outputDir) { showFolderDialog = true }
 
         Spacer(Modifier.height(18.dp))
         Text("APP & PRO", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
-
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -100,14 +113,27 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Palette, "Theme", null, config.themeMode) {
-            openPicker("Theme", listOf("Light", "Dark")) { onUpdateConfig(config.copy(themeMode = it)) }
-        }
+        SettingRowCard(Icons.Default.Palette, "Theme", null, config.themeMode) { openPicker("Theme", listOf("Light", "Dark")) { onUpdateConfig(config.copy(themeMode = it)) } }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools remain 100% Free", if (isAdFree) "Active" else "₹59/mo") {
-            if (!isAdFree) onSubscribe59()
-        }
+        SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools Free", if (isAdFree) "Active" else "₹59/mo") { if (!isAdFree) onSubscribe59() }
         Spacer(Modifier.height(20.dp))
+    }
+
+    if (showFolderDialog) {
+        var folder by remember { mutableStateOf(config.outputDir.substringAfterLast("/").trim()) }
+        AlertDialog(
+            onDismissRequest = { showFolderDialog = false },
+            title = { Text("Edit Output Folder", fontWeight = FontWeight.Bold) },
+            text = { OutlinedTextField(value = folder, onValueChange = { folder = it }, label = { Text("Folder inside Movies/") }, singleLine = true) },
+            confirmButton = {
+                Button(onClick = {
+                    val clean = folder.replace("/", "").trim().ifBlank { "Nexus" }
+                    onUpdateConfig(config.copy(outputDir = "Internal Storage / Movies / $clean"))
+                    showFolderDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showFolderDialog = false }) { Text("Cancel") } }
+        )
     }
 
     pickerTitle?.let { title ->

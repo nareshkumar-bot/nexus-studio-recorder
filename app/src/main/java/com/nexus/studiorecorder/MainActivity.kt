@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                             onSeeAllRecordings = { currentTab = "recordings" }
                         )
                         "recordings" -> RecordingsScreen(recordings = recordings, onRefresh = { recordings = MediaUtils.listRecordings(this@MainActivity) }, onPlay = { playingItem = it })
-                        "tools" -> ToolsScreen(isOverlayRunning = isOverlay, storage = storage, onToggleOverlay = { toggleOverlay() },
+                        "tools" -> ToolsScreen(isOverlayRunning = isOverlay, config = config, storage = storage, onUpdateConfig = { config = it; prefs.saveConfig(it) }, onToggleOverlay = { toggleOverlay() },
                             onScreenshot = {
                                 if (isRec) startService(Intent(this@MainActivity, ScreenRecordService::class.java).apply { action = ScreenRecordService.ACTION_SCREENSHOT })
                                 else requestProjection(true)

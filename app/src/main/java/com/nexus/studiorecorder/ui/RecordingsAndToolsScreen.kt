@@ -144,32 +144,55 @@ fun VideoPlayerDialog(item: RecordingItem, onDismiss: () -> Unit) {
 
 @Composable
 fun ToolsScreen(
-    isOverlayRunning: Boolean, storage: StorageInfo,
+    isOverlayRunning: Boolean, config: com.nexus.studiorecorder.data.RecorderConfig, storage: StorageInfo,
+    onUpdateConfig: (com.nexus.studiorecorder.data.RecorderConfig) -> Unit,
     onToggleOverlay: () -> Unit, onScreenshot: () -> Unit,
     onOpenRecordings: () -> Unit, onBatteryStability: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
+    val ctx = LocalContext.current
+    val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    var batOn by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Studio Tools", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolCard(Modifier.weight(1f), Icons.Default.Widgets, "Floating Panel", if (isOverlayRunning) "Active" else "Tap to enable", onToggleOverlay)
-            ToolCard(Modifier.weight(1f), Icons.Default.CameraAlt, "Screenshot", "Instant capture", onScreenshot)
+        ToolSwitchRow(Icons.Default.Widgets, "Floating Panel", "Show movable control bubble", isOverlayRunning) { onToggleOverlay() }
+        ToolSwitchRow(Icons.Default.SportsEsports, "Gaming Mode (No Lag)", "Smooth 60 FPS hardware capture", config.recordingMode.startsWith("Gaming")) { on ->
+            onUpdateConfig(config.copy(recordingMode = if (on) "Gaming (No Lag)" else "Default"))
         }
-        Spacer(Modifier.height(12.dp))
+        ToolSwitchRow(Icons.Default.Speed, "Low Device Mode", "720p 30FPS ultra-light recording", config.recordingMode.startsWith("Low")) { on ->
+            onUpdateConfig(config.copy(recordingMode = if (on) "Low Device (Ultra Light)" else "Default"))
+        }
+        ToolSwitchRow(Icons.Default.BatteryChargingFull, "Stability Boost", "Disable battery stop limit", batOn) {
+            onBatteryStability(); batOn = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolCard(Modifier.weight(1f), Icons.Default.ContentCut, "Video Trimmer", "Cut & export MP4", onOpenRecordings)
-            ToolCard(Modifier.weight(1f), Icons.Default.BatteryChargingFull, "Stability Boost", "Disable battery limit", onBatteryStability)
+            ToolActionCard(Modifier.weight(1f), Icons.Default.CameraAlt, "Screenshot", "Tap to capture", onScreenshot)
+            ToolActionCard(Modifier.weight(1f), Icons.Default.ContentCut, "Video Trimmer", "Cut & save MP4", onOpenRecordings)
         }
     }
 }
 
 @Composable
-private fun ToolCard(modifier: Modifier, icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Card(modifier = modifier.height(124.dp).clickable { onClick() }, shape = RoundedCornerShape(20.dp),
+private fun ToolSwitchRow(icon: ImageVector, title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple) }
+                Spacer(Modifier.width(12.dp))
+                Column { Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(sub, fontSize = 12.sp, color = NexusSubtext) }
+            }
+            Switch(checked = checked, onCheckedChange = onChange)
+        }
+    }
+}
+
+@Composable
+private fun ToolActionCard(modifier: Modifier, icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Card(modifier = modifier.height(106.dp).clickable { onClick() }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple) }
-            Column { Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp); Text(subtitle, color = NexusSubtext, fontSize = 11.sp) }
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = NexusPurple) }
+            Column { Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp); Text(sub, fontSize = 11.sp, color = NexusSubtext) }
         }
     }
 }

@@ -47,6 +47,7 @@ class ScreenRecordService : Service() {
     private var mediaRecorder: MediaRecorder? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var tempOutputFile: File? = null
+    private var lastError = ""
     private val handler = Handler(Looper.getMainLooper())
 
     private val timerRunnable = object : Runnable {
@@ -70,7 +71,7 @@ class ScreenRecordService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else { @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA) }
         when (intent?.action) {
-            ACTION_START -> if (code != -1 && data != null) startRecording(code, data)
+            ACTION_START -> if (code != -1 && data != null && !RecordingState.isRecording.value) startRecording(code, data)
             ACTION_SINGLE_SCREENSHOT -> if (code != -1 && data != null) takeStandaloneScreenshot(code, data)
             ACTION_PAUSE -> pauseRecording()
             ACTION_RESUME -> resumeRecording()
@@ -79,17 +80,31 @@ class ScreenRecordService : Service() {
         }
         return START_NOT_STICKY
     }
-    private fun startForegroundSafe(text: String) {
+    private fun startForegroundSafe(text: String, wantMic: Boolean): Boolean {
         val channel = NotificationChannel(CHANNEL_ID, "Nexus Screen Recorder", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val notif = buildNotification(text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (wantMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    startForeground(NOTIFICATION_ID, notif,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                    return true
+                } catch (_: Exception) {}
+            }
             startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else startForeground(NOTIFICATION_ID, notif)
+            return false
+        }
+        startForeground(NOTIFICATION_ID, notif)
+        return wantMic
     }
 
     private fun startRecording(resultCode: Int, data: Intent) {
-        startForegroundSafe("Starting recording...")
+        val cfg = AppPrefs(this).loadConfig()
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val micAllowed = startForegroundSafe("Starting recording...", hasMic && cfg.audioSource != "Mute")
+        val useAudio = hasMic && cfg.audioSource != "Mute" && micAllowed
+
         try {
             val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = pm.getMediaProjection(resultCode, data)
@@ -98,9 +113,6 @@ class ScreenRecordService : Service() {
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(metrics)
-            val cfg = AppPrefs(this).loadConfig()
-            val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            val useAudio = hasMic && cfg.audioSource != "Mute"
             val isLow = cfg.recordingMode.startsWith("Low")
             val isGaming = cfg.recordingMode.startsWith("Gaming")
 
@@ -109,15 +121,14 @@ class ScreenRecordService : Service() {
                 cfg.resolution.startsWith("720p") -> 720 to 1280
                 cfg.resolution.startsWith("2K") -> 1440 to 2560
                 cfg.resolution.startsWith("4K") -> 2160 to 3840
-                cfg.resolution == "Auto" -> metrics.widthPixels to metrics.heightPixels
                 else -> 1080 to 1920
             }
             val land = when (cfg.orientation) {
                 "Landscape" -> true; "Portrait" -> false
                 else -> metrics.widthPixels > metrics.heightPixels
             }
-            val w = ((if (land) maxOf(baseW, baseH) else minOf(baseW, baseH)) / 16) * 16
-            val h = ((if (land) minOf(baseW, baseH) else maxOf(baseW, baseH)) / 16) * 16
+            val w = (if (land) maxOf(baseW, baseH) else minOf(baseW, baseH)) / 2 * 2
+            val h = (if (land) minOf(baseW, baseH) else maxOf(baseW, baseH)) / 2 * 2
             val fps = when {
                 isLow -> 30
                 cfg.fps == "Auto" -> if (isGaming) 60 else 30
@@ -129,13 +140,23 @@ class ScreenRecordService : Service() {
                 else -> cfg.bitrateLabel.substringBefore(" ").toIntOrNull()?.coerceIn(1, 32) ?: 6
             }
 
-            var started = tryPrepareAndStart(w, h, fps, mbps * 1_000_000, metrics.densityDpi, useAudio)
-            if (!started) started = tryPrepareAndStart(720, 1280, 30, 5_000_000, metrics.densityDpi, useAudio)
-            if (!started) started = tryPrepareAndStart(720, 1280, 30, 4_000_000, metrics.densityDpi, false)
-            if (!started) {
-                Toast.makeText(this, "Recording failed on this encoder", Toast.LENGTH_LONG).show()
+            var recW = w; var recH = h
+            var prepared = prepareRecorderOnly(w, h, fps, mbps * 1_000_000, useAudio)
+            if (!prepared) {
+                recW = if (land) 1280 else 720; recH = if (land) 720 else 1280
+                prepared = prepareRecorderOnly(recW, recH, 30, 5_000_000, useAudio)
+            }
+            if (!prepared) prepared = prepareRecorderOnly(recW, recH, 30, 4_000_000, false)
+            if (!prepared) {
+                Toast.makeText(this, "Prepare error: $lastError", Toast.LENGTH_LONG).show()
                 stopRecording(); return
             }
+
+            virtualDisplay = mediaProjection?.createVirtualDisplay(
+                "NexusRec", recW, recH, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, mediaRecorder?.surface, null, null
+            )
+            mediaRecorder?.start()
 
             RecordingState.isRecording.value = true
             RecordingState.isPaused.value = false
@@ -145,15 +166,14 @@ class ScreenRecordService : Service() {
             updateNotification("Recording active")
             Toast.makeText(this, "Recording started!", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "Error: ${e.javaClass.simpleName}: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Rec error: ${e.javaClass.simpleName}: ${e.message}", Toast.LENGTH_LONG).show()
             stopRecording()
         }
     }
 
-    private fun tryPrepareAndStart(w: Int, h: Int, fps: Int, bitrate: Int, dpi: Int, useAudio: Boolean): Boolean {
+    private fun prepareRecorderOnly(w: Int, h: Int, fps: Int, bitrate: Int, useAudio: Boolean): Boolean {
         return try {
             try { mediaRecorder?.release() } catch (_: Exception) {}
-            try { virtualDisplay?.release() } catch (_: Exception) {}
             tempOutputFile?.delete()
             val outFile = File(cacheDir, "nexus_rec_${System.currentTimeMillis()}.mp4")
             tempOutputFile = outFile
@@ -167,13 +187,17 @@ class ScreenRecordService : Service() {
                 setVideoSize(w, h); setVideoFrameRate(fps); setVideoEncodingBitRate(bitrate)
                 setOutputFile(outFile.absolutePath); prepare()
             }
-            virtualDisplay = mediaProjection?.createVirtualDisplay("NexusRec", w, h, dpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, mediaRecorder?.surface, null, null)
-            mediaRecorder?.start(); true
-        } catch (_: Exception) { false }
+            true
+        } catch (e: Exception) { lastError = "${e.javaClass.simpleName}: ${e.message}"; false }
     }
+    private fun getCustomFolderName(): String {
+        val raw = AppPrefs(this).loadConfig().outputDir
+        return raw.substringAfterLast("/").trim().ifBlank { "Nexus" }
+    }
+
     private fun saveTempVideoToGallery(file: File) {
         if (!file.exists() || file.length() < 1024L) { file.delete(); return }
+        val folder = getCustomFolderName()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val name = "Nexus_$stamp.mp4"
         try {
@@ -181,20 +205,20 @@ class ScreenRecordService : Service() {
                 val vals = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, name)
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Nexus")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$folder")
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
                 val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, vals)
                 if (uri != null) {
                     contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
                     contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-                    Toast.makeText(this, "Saved: $name", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Video Saved in Movies/$folder!", Toast.LENGTH_LONG).show()
                 }
             } else {
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Nexus")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), folder)
                 if (!dir.exists()) dir.mkdirs()
                 file.copyTo(File(dir, name), overwrite = true)
-                Toast.makeText(this, "Saved: $name", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Video Saved in Movies/$folder!", Toast.LENGTH_LONG).show()
             }
         } catch (_: Exception) {} finally { file.delete() }
     }
@@ -208,7 +232,7 @@ class ScreenRecordService : Service() {
     }
 
     private fun takeStandaloneScreenshot(code: Int, data: Intent) {
-        startForegroundSafe("Capturing screenshot...")
+        startForegroundSafe("Capturing screenshot...", false)
         val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = pm.getMediaProjection(code, data)
         mediaProjection?.registerCallback(projectionCallback, handler)
@@ -243,7 +267,7 @@ class ScreenRecordService : Service() {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) contentResolver.update(u, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
                     }
                     bmp.recycle(); crop.recycle()
-                    Toast.makeText(this, "Screenshot saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Screenshot Saved to Pictures/Nexus!", Toast.LENGTH_LONG).show()
                 }
             } catch (_: Exception) {} finally { disp?.release(); reader.close(); if (stopAfter) stopRecording() }
         }, 350L)
@@ -279,7 +303,7 @@ class ScreenRecordService : Service() {
             .setContentIntent(openPi).setOngoing(true)
             .addAction(0, if (paused) "Resume" else "Pause", svcPi(2, if (paused) ACTION_RESUME else ACTION_PAUSE))
             .addAction(0, "Shot", svcPi(3, ACTION_SCREENSHOT))
-            .addAction(0, "Stop", svcPi(1, ACTION_STOP))
+            .addAction(0, "Stop & Save", svcPi(1, ACTION_STOP))
             .build()
     }
 

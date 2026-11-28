@@ -161,7 +161,7 @@ class FloatingOverlayService : Service() {
                     closeTarget?.visibility = View.GONE
                     val h = resources.displayMetrics.heightPixels; val w = resources.displayMetrics.widthPixels
                     if (moved && ev.rawY > h - dp(130) && abs(ev.rawX - w / 2f) < dp(85)) stopSelf()
-                    else if (!moved) { isExpanded = !isExpanded; pill.visibility = if (isExpanded) View.VISIBLE else View.GONE; container.alpha = 1f }
+                    else if (!moved) { isExpanded = !isExpanded; if (isExpanded) { pill.visibility = View.VISIBLE; pill.alpha = 0f; pill.scaleX = 0.75f; pill.animate().alpha(1f).scaleX(1f).setDuration(180).start() } else { pill.animate().alpha(0f).scaleX(0.75f).setDuration(140).withEndAction { pill.visibility = View.GONE }.start() }; container.alpha = 1f }
                     else snapToEdge()
                     true
                 }
