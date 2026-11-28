@@ -71,21 +71,25 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier.size(182.dp).scale(btnScale)
                         .shadow(16.dp, CircleShape, ambientColor = NexusPurple, spotColor = NexusPurple)
-                        .clip(CircleShape).background(NexusPurpleGradient)
+                        .clip(CircleShape).background(if (isRecording) NexusStopGradient else NexusPurpleGradient)
                         .clickable(interactionSource = pressSource, indication = null) { onStartStopRecord() },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(18.dp).clip(CircleShape).background(if (isRecording) Color(0xFFEF4444) else NexusRedDot))
-                        Spacer(Modifier.height(10.dp))
+                        if (isRecording) {
+                            Icon(Icons.Default.Stop, "Stop", tint = Color.White, modifier = Modifier.size(34.dp))
+                        } else {
+                            Box(Modifier.size(18.dp).clip(CircleShape).background(NexusRedDot))
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = if (isRecording) "STOP\nRECORDING" else "START\nRECORDING",
-                            color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
-                            lineHeight = 22.sp, textAlign = TextAlign.Center, letterSpacing = 1.sp
+                            color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp,
+                            lineHeight = 21.sp, textAlign = TextAlign.Center, letterSpacing = 1.sp
                         )
                         if (isRecording) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(RecordingState.formatFullTimer(elapsedSeconds), color = Color(0xFFEDE9FE), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(RecordingState.formatFullTimer(elapsedSeconds), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                     }
                 }
@@ -129,14 +133,18 @@ fun HomeScreen(
         }
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(Icons.Default.Schedule, null, tint = NexusPurple) }
-                    Spacer(Modifier.width(12.dp))
-                    Text(RecordingState.formatFullTimer(elapsedSeconds), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(NexusIconTintBg), contentAlignment = Alignment.Center) { Icon(Icons.Default.Schedule, null, tint = NexusPurple) }
+                    Spacer(Modifier.width(10.dp))
+                    Text(RecordingState.formatFullTimer(elapsedSeconds), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp,
+                        color = if (isRecording) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurface)
                 }
-                AssistChip(onClick = onToggleOverlay, label = { Text(if (isOverlayRunning) "Bubble On" else "Bubble", fontSize = 12.sp) },
-                    leadingIcon = { Icon(Icons.Default.Widgets, null, modifier = Modifier.size(16.dp), tint = NexusPurple) })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bubble", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusSubtext)
+                    Spacer(Modifier.width(6.dp))
+                    Switch(checked = isOverlayRunning, onCheckedChange = { onToggleOverlay() })
+                }
             }
         }
         Spacer(Modifier.height(20.dp))

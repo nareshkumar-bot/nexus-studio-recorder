@@ -73,7 +73,7 @@ class FloatingOverlayService : Service() {
         val screenW = resources.displayMetrics.widthPixels
         bubbleParams.x = if (bubbleParams.x + dp(bubbleDpSize) / 2 < screenW / 2) 0 else screenW - dp(bubbleDpSize)
         rootLayout?.let {
-            it.alpha = if (dim && !isExpanded) 0.72f else 1f
+            it.alpha = if (dim && !isExpanded) 1f else 1f
             try { wm.updateViewLayout(it, bubbleParams) } catch (_: Exception) {}
         }
     }
