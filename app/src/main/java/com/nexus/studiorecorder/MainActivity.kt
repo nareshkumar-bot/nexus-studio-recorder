@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 putExtra(ScreenRecordService.EXTRA_RESULT_CODE, res.resultCode)
                 putExtra(ScreenRecordService.EXTRA_RESULT_DATA, res.data)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)
+            if (pendingScreenshotOnly) { moveTaskToBack(true); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc) } else { val cd = prefs.loadConfig().countdownSec; if (cd > 0) { Toast.makeText(this, "Recording starts in ${cd}s...", Toast.LENGTH_SHORT).show(); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc) }, cd * 1000L) } else { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc) } }
             if (!pendingScreenshotOnly && prefs.loadConfig().floatingControls && Settings.canDrawOverlays(this) && !RecordingState.isOverlayRunning.value) {
                 startService(Intent(this, FloatingOverlayService::class.java))
             }
@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            playingItem?.let { VideoPlayerDialog(it) { playingItem = null } }
+            playingItem?.let { NexusVideoPlayerDialog(it) { playingItem = null } }
         }
     }
 }

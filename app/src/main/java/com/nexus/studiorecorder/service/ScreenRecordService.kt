@@ -276,7 +276,7 @@ class ScreenRecordService : Service() {
                     Toast.makeText(this, "Screenshot Saved to Pictures/Nexus!", Toast.LENGTH_LONG).show()
                 }
             } catch (_: Exception) {} finally { disp?.release(); reader.close(); if (stopAfter) stopRecording() }
-        }, 350L)
+        }, 650L)
     }
 
     private fun stopRecording() {

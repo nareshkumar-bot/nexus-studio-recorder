@@ -29,7 +29,7 @@ data class RecorderConfig(
     val bubbleSize: String = "Small",
     val floatingControls: Boolean = true,
     val themeMode: String = "Light",
-    val outputDir: String = "Internal Storage / Movies / Nexus"
+    val outputDir: String = "Internal Storage / Movies / Nexus", val countdownSec: Int = 0, val hideBubbleWhileRecording: Boolean = false
 )
 
 data class UserProfile(
@@ -58,7 +58,7 @@ class AppPrefs(context: Context) {
         recordingMode = prefs.getString("recordingMode", "Default") ?: "Default",
         bubbleSize = prefs.getString("bubbleSize", "Small") ?: "Small",
         floatingControls = prefs.getBoolean("floatingControls", true),
-        themeMode = prefs.getString("themeMode", "Light") ?: "Light", outputDir = prefs.getString("outputDir", "Internal Storage / Movies / Nexus") ?: "Internal Storage / Movies / Nexus"
+        themeMode = prefs.getString("themeMode", "Light") ?: "Light", outputDir = prefs.getString("outputDir", "Internal Storage / Movies / Nexus") ?: "Internal Storage / Movies / Nexus", countdownSec = prefs.getInt("countdownSec", 0), hideBubbleWhileRecording = prefs.getBoolean("hideBubbleWhileRecording", false)
     )
 
     fun saveConfig(c: RecorderConfig) {
@@ -67,7 +67,7 @@ class AppPrefs(context: Context) {
             .putString("fps", c.fps).putString("orientation", c.orientation)
             .putString("audioSource", c.audioSource).putString("recordingMode", c.recordingMode)
             .putString("bubbleSize", c.bubbleSize).putBoolean("floatingControls", c.floatingControls)
-            .putString("themeMode", c.themeMode).putString("outputDir", c.outputDir).apply()
+            .putString("themeMode", c.themeMode).putString("outputDir", c.outputDir).putInt("countdownSec", c.countdownSec).putBoolean("hideBubbleWhileRecording", c.hideBubbleWhileRecording).apply()
     }
 
     fun isAdFree(): Boolean = prefs.getBoolean("isAdFree", false)
