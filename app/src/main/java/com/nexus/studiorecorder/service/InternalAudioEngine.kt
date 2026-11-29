@@ -55,8 +55,7 @@ class InternalAudioEngine(
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
         }
         audioEncoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
-            configure(aFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            start()
+            configure(aFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); start()
         }
 
         val pbCfg = AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -65,7 +64,7 @@ class InternalAudioEngine(
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build()
         val recFmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(44100).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
-        val minBuf = AudioRecord.getMinBufferSize(44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(8192)
+        val minBuf = AudioRecord.getMinBufferSize(44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
         internalRec = AudioRecord.Builder().setAudioFormat(recFmt).setBufferSizeInBytes(minBuf * 2)
             .setAudioPlaybackCaptureConfig(pbCfg).build()
         if (includeMic) {
@@ -77,23 +76,22 @@ class InternalAudioEngine(
         virtualDisplay = projection.createVirtualDisplay("NexusInternalRec", width, height, dpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
         running = true
-        internalRec?.startRecording()
-        micRec?.startRecording()
+        internalRec?.startRecording(); micRec?.startRecording()
         videoThread = Thread { drainVideo() }.also { it.start() }
-        audioThread = Thread { pumpAndDrainAudio(minBuf) }.also { it.start() }
+        audioThread = Thread { pumpAndDrainAudio() }.also { it.start() }
     }
+
     private fun startMuxerIfReady() {
-        if (!muxerStarted && videoTrack >= 0 && audioTrack >= 0) {
-            muxer?.start(); muxerStarted = true
-        }
+        if (!muxerStarted && videoTrack >= 0 && audioTrack >= 0) { muxer?.start(); muxerStarted = true }
     }
 
     private fun drainVideo() {
         val enc = videoEncoder ?: return
         val info = MediaCodec.BufferInfo()
         val startNs = System.nanoTime()
+        var lastPts = 0L
         while (running) {
-            val idx = enc.dequeueOutputBuffer(info, 10_000L)
+            val idx = try { enc.dequeueOutputBuffer(info, 10_000L) } catch (_: Exception) { -1 }
             if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 synchronized(muxerLock) { if (videoTrack < 0) { videoTrack = muxer!!.addTrack(enc.outputFormat); startMuxerIfReady() } }
             } else if (idx >= 0) {
@@ -101,23 +99,24 @@ class InternalAudioEngine(
                 if (buf != null && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && !isPaused) {
                     synchronized(muxerLock) {
                         if (muxerStarted) {
-                            info.presentationTimeUs = (System.nanoTime() - startNs) / 1000L
-                            muxer?.writeSampleData(videoTrack, buf, info)
+                            val pts = maxOf(lastPts + 1L, (System.nanoTime() - startNs) / 1000L)
+                            lastPts = pts; info.presentationTimeUs = pts
+                            try { muxer?.writeSampleData(videoTrack, buf, info) } catch (_: Exception) {}
                         }
                     }
                 }
-                enc.releaseOutputBuffer(idx, false)
+                try { enc.releaseOutputBuffer(idx, false) } catch (_: Exception) {}
             }
         }
     }
 
-    private fun pumpAndDrainAudio(bufSize: Int) {
+    private fun pumpAndDrainAudio() {
         val enc = audioEncoder ?: return
         val intRec = internalRec ?: return
-        val pcmInt = ByteArray(bufSize)
-        val pcmMic = ByteArray(bufSize)
+        val pcmInt = ByteArray(2048)
+        val pcmMic = ByteArray(2048)
         val info = MediaCodec.BufferInfo()
-        val startNs = System.nanoTime()
+        var totalFrames = 0L
         while (running) {
             val read = intRec.read(pcmInt, 0, pcmInt.size)
             if (read > 0 && !isPaused) {
@@ -131,25 +130,32 @@ class InternalAudioEngine(
                         }
                     }
                 }
-                val inIdx = enc.dequeueInputBuffer(10_000L)
-                if (inIdx >= 0) {
-                    val inBuf = enc.getInputBuffer(inIdx)
-                    inBuf?.clear(); inBuf?.put(pcmInt, 0, read)
-                    enc.queueInputBuffer(inIdx, 0, read, (System.nanoTime() - startNs) / 1000L, 0)
+                var offset = 0
+                while (offset < read && running) {
+                    val inIdx = try { enc.dequeueInputBuffer(10_000L) } catch (_: Exception) { -1 }
+                    if (inIdx < 0) break
+                    val inBuf = enc.getInputBuffer(inIdx) ?: break
+                    inBuf.clear()
+                    val chunk = minOf(read - offset, inBuf.remaining())
+                    inBuf.put(pcmInt, offset, chunk)
+                    val ptsUs = totalFrames * 1_000_000L / 44100L
+                    totalFrames += (chunk / 4)
+                    try { enc.queueInputBuffer(inIdx, 0, chunk, ptsUs, 0) } catch (_: Exception) {}
+                    offset += chunk
                 }
             }
-            var outIdx = enc.dequeueOutputBuffer(info, 0L)
+            var outIdx = try { enc.dequeueOutputBuffer(info, 0L) } catch (_: Exception) { -1 }
             while (outIdx >= 0 || outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     synchronized(muxerLock) { if (audioTrack < 0) { audioTrack = muxer!!.addTrack(enc.outputFormat); startMuxerIfReady() } }
                 } else {
                     val outBuf = enc.getOutputBuffer(outIdx)
                     if (outBuf != null && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && !isPaused) {
-                        synchronized(muxerLock) { if (muxerStarted) muxer?.writeSampleData(audioTrack, outBuf, info) }
+                        synchronized(muxerLock) { if (muxerStarted) try { muxer?.writeSampleData(audioTrack, outBuf, info) } catch (_: Exception) {} }
                     }
-                    enc.releaseOutputBuffer(outIdx, false)
+                    try { enc.releaseOutputBuffer(outIdx, false) } catch (_: Exception) {}
                 }
-                outIdx = enc.dequeueOutputBuffer(info, 0L)
+                outIdx = try { enc.dequeueOutputBuffer(info, 0L) } catch (_: Exception) { -1 }
             }
         }
     }
