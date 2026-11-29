@@ -110,7 +110,7 @@ class FloatingOverlayService : Service() {
         pill.addView(pauseBtn); pill.addView(recStopBtn)
         pill.addView(btn("📷", "#6D28D9") {
             if (RecordingState.isRecording.value) startService(Intent(this, ScreenRecordService::class.java).apply { action = ScreenRecordService.ACTION_SCREENSHOT })
-            else startActivity(Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); putExtra("trigger_screenshot", true) })
+            else startActivity(Intent(this, com.nexus.studiorecorder.ScreenshotProxyActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
         })
         pill.addView(btn("🖌", "#4F46E5") { toggleBrushOverlay() })
         pill.addView(btn("⚙", "#312E81") { startActivity(Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); putExtra("open_tab", "settings") }) })

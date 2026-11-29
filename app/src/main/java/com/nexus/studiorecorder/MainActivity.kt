@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         setContent { NexusAppRoot() }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }; override fun onResume() { super.onResume(); billing.queryActiveSubs() }; override fun onDestroy() { billing.disconnect(); super.onDestroy() }
 
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra("open_tab")?.let { currentTabState.value = it }
@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openBatteryOpt() {
-        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
     }
 
@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                 }
             ) { pad ->
                 Box(Modifier.padding(pad)) {
-                    when (currentTab) {
+                    androidx.compose.animation.Crossfade(targetState = currentTab, label = "tab") { tab -> when (tab) {
                         "home" -> HomeScreen(
                             isRecording = isRec, isPaused = isPaused, elapsedSeconds = elapsed,
                             isOverlayRunning = isOverlay, lowDeviceMode = config.recordingMode.startsWith("Low"),
@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onBack = { currentTab = "home" }, onBatteryOptimization = { openBatteryOpt() },
-                            onOpenAccount = { currentTab = "account" }, onSubscribe59 = { billing.launchSubscribe(this@MainActivity) })
+                            onOpenAccount = { currentTab = "account" }, onSubscribe59 = { billing.launchSubscribe(this@MainActivity) }) }
                     }
                 }
             }
