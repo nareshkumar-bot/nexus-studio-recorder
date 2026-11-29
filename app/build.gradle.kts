@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.nexus.studiorecorder"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.nexus.studiorecorder"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 4
-        versionName = "2.2"
+        targetSdk = 36
+        versionCode = 5
+        versionName = "2.3"
     }
 
     signingConfigs {
@@ -61,5 +61,5 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("com.google.android.gms:play-services-ads:23.3.0")
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
 }

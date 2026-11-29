@@ -106,7 +106,7 @@ class BillingHelper(
             QueryProductDetailsParams.Product.newBuilder().setProductId(SUB_REMOVE_ADS_59).setProductType(BillingClient.ProductType.SUBS).build()
         )).build()
         billingClient.queryProductDetailsAsync(params) { res, list ->
-            val prod = list.firstOrNull()
+            val prod = list.productDetailsList.firstOrNull()
             if (res.responseCode == BillingClient.BillingResponseCode.OK && prod != null) {
                 cachedProduct = prod
                 val price = prod.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
