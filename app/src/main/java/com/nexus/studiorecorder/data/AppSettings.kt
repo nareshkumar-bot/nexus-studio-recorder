@@ -71,7 +71,7 @@ class AppPrefs(context: Context) {
     }
 
     fun isAdFree(): Boolean = prefs.getBoolean("isAdFree", false)
-    fun setAdFree(v: Boolean) { prefs.edit().putBoolean("isAdFree", v).apply() }
+    fun setAdFree(v: Boolean) { prefs.edit().putBoolean("isAdFree", v).apply() }; fun getTreeUri(): String? = prefs.getString("outputTreeUri", null); fun setTreeUri(u: String?) { prefs.edit().putString("outputTreeUri", u).apply() }
 
     fun loadUser(): UserProfile = UserProfile(
         isLoggedIn = prefs.getBoolean("userLoggedIn", false),

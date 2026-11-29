@@ -29,7 +29,7 @@ import com.nexus.studiorecorder.data.RecorderConfig
 fun SettingsScreen(
     config: RecorderConfig, isAdFree: Boolean,
     onUpdateConfig: (RecorderConfig) -> Unit, onBack: () -> Unit,
-    onBatteryOptimization: () -> Unit, onOpenAccount: () -> Unit, onSubscribe59: () -> Unit
+    onBatteryOptimization: () -> Unit, onOpenAccount: () -> Unit, onSubscribe59: () -> Unit, onPickFolder: () -> Unit
 ) {
     val context = LocalContext.current
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -82,7 +82,7 @@ fun SettingsScreen(
         Text("PRO CONTROLS & STABILITY", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
         SettingRowCard(Icons.Default.SportsEsports, "Recording mode", "Gaming (No Lag) or Low Device", config.recordingMode) {
-            openPicker("Recording mode", listOf("Default", "Gaming (No Lag)", "Low Device (Ultra Light)")) { onUpdateConfig(config.copy(recordingMode = it)) }
+            openPicker("Recording mode", listOf("Default", "Gaming (No Lag)", "Low Device (Ultra Light)")) { val updated = when { it.startsWith("Gaming") -> config.copy(recordingMode = it, resolution = "1080p (FHD)", bitrateLabel = "16 Mbps", fps = "60 FPS", orientation = "Landscape"); it.startsWith("Low") -> config.copy(recordingMode = it, resolution = "720p (HD)", bitrateLabel = "4 Mbps", fps = "30 FPS"); else -> config.copy(recordingMode = it) }; onUpdateConfig(updated) }
         }
         Spacer(Modifier.height(10.dp))
         SettingRowCard(Icons.Default.Timer, "Countdown before start", "Prepare screen before recording", if (config.countdownSec == 0) "Off" else "${config.countdownSec}s") {
@@ -108,7 +108,7 @@ fun SettingsScreen(
             catch (_: Exception) { Toast.makeText(context, "Enable Developer Options in Phone Settings first", Toast.LENGTH_SHORT).show() }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.Folder, "Output directory (Tap to edit)", null, config.outputDir) { showFolderDialog = true }
+        SettingRowCard(Icons.Default.Folder, "Output directory (Tap to pick folder)", null, config.outputDir) { onPickFolder() }
 
         Spacer(Modifier.height(18.dp))
         Text("APP & LEGAL", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = NexusPurple, letterSpacing = 1.sp)
@@ -137,7 +137,7 @@ fun SettingsScreen(
     }
     if (showAboutDialog) {
         AlertDialog(onDismissRequest = { showAboutDialog = false }, title = { Text("Nexus Studio Recorder v2.0", fontWeight = FontWeight.Bold) },
-            text = { Text("Developed by Nexus Studio (Naresh Kumar).\nHigh-performance Android screen recorder with 2K/4K support, Gaming Mode, Floating Controls & Video Trimmer.") },
+            text = { Text("Developed by Nexus Studio.\nHigh-performance Android screen recorder with 2K/4K support, Gaming Mode, Floating Controls & Video Trimmer.") },
             confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text("OK") } })
     }
     if (showPrivacyDialog) {

@@ -105,7 +105,7 @@ class FloatingOverlayService : Service() {
         }.apply { visibility = View.GONE }
         recStopBtn = btn("●", "#DC2626") {
             if (RecordingState.isRecording.value) startService(Intent(this, ScreenRecordService::class.java).apply { action = ScreenRecordService.ACTION_STOP })
-            else startActivity(Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); putExtra("trigger_record", true) })
+            else startActivity(Intent(this, com.nexus.studiorecorder.ScreenshotProxyActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); putExtra("is_record", true) })
         }
         pill.addView(pauseBtn); pill.addView(recStopBtn)
         pill.addView(btn("📷", "#6D28D9") {

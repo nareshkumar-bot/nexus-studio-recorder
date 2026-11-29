@@ -24,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private var userState = mutableStateOf(UserProfile())
     private var isAdFreeState = mutableStateOf(false)
     private var pendingScreenshotOnly = false
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}; prefs.setTreeUri(uri.toString()); val label = uri.lastPathSegment?.substringAfter(":")?.ifBlank { "Custom Folder" } ?: "Custom Folder"; val c = prefs.loadConfig().copy(outputDir = "Internal Storage / $label"); prefs.saveConfig(c); Toast.makeText(this, "Save folder set: $label", Toast.LENGTH_SHORT).show() } }
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         launchScreenCapturePrompt()
@@ -195,7 +198,7 @@ class MainActivity : ComponentActivity() {
                 }
             ) { pad ->
                 Box(Modifier.padding(pad)) {
-                    androidx.compose.animation.Crossfade(targetState = currentTab, label = "tab") { tab -> when (tab) {
+                    val order = listOf("home", "recordings", "tools", "settings", "account"); AnimatedContent(targetState = currentTab, transitionSpec = { val d = if (order.indexOf(targetState) >= order.indexOf(initialState)) 1 else -1; (slideInHorizontally(tween(220)) { it * d } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(220)) { -it * d } + fadeOut(tween(140))) }, label = "slideTab") { tab -> when (tab) {
                         "home" -> HomeScreen(
                             isRecording = isRec, isPaused = isPaused, elapsedSeconds = elapsed,
                             isOverlayRunning = isOverlay, lowDeviceMode = config.recordingMode.startsWith("Low"),
@@ -237,7 +240,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onBack = { currentTab = "home" }, onBatteryOptimization = { openBatteryOpt() },
-                            onOpenAccount = { currentTab = "account" }, onSubscribe59 = { billing.launchSubscribe(this@MainActivity) }) }
+                            onOpenAccount = { currentTab = "account" }, onSubscribe59 = { billing.launchSubscribe(this@MainActivity) }, onPickFolder = { folderPicker.launch(null) }) }
                     }
                 }
             }

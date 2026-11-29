@@ -157,10 +157,10 @@ fun ToolsScreen(
         Text("Studio Tools", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         ToolSwitchRow(Icons.Default.Widgets, "Floating Panel", "Show movable control bubble", isOverlayRunning) { onToggleOverlay() }
         ToolSwitchRow(Icons.Default.SportsEsports, "Gaming Mode (No Lag)", "Smooth 60 FPS hardware capture", config.recordingMode.startsWith("Gaming")) { on ->
-            onUpdateConfig(config.copy(recordingMode = if (on) "Gaming (No Lag)" else "Default"))
+            onUpdateConfig(if (on) config.copy(recordingMode = "Gaming (No Lag)", resolution = "1080p (FHD)", bitrateLabel = "16 Mbps", fps = "60 FPS", orientation = "Landscape") else config.copy(recordingMode = "Default"))
         }
         ToolSwitchRow(Icons.Default.Speed, "Low Device Mode", "720p 30FPS ultra-light recording", config.recordingMode.startsWith("Low")) { on ->
-            onUpdateConfig(config.copy(recordingMode = if (on) "Low Device (Ultra Light)" else "Default"))
+            onUpdateConfig(if (on) config.copy(recordingMode = "Low Device (Ultra Light)", resolution = "720p (HD)", bitrateLabel = "4 Mbps", fps = "30 FPS") else config.copy(recordingMode = "Default"))
         }
         ToolSwitchRow(Icons.Default.BatteryChargingFull, "Stability Boost", "Disable battery stop limit", batOn) {
             onBatteryStability(); batOn = pm.isIgnoringBatteryOptimizations(ctx.packageName)
