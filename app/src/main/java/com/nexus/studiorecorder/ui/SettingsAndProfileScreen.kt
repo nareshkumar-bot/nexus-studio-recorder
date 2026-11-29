@@ -119,7 +119,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(10.dp))
         SettingRowCard(Icons.Default.Palette, "Theme", null, config.themeMode) { openPicker("Theme", listOf("Light", "Dark")) { onUpdateConfig(config.copy(themeMode = it)) } }
         Spacer(Modifier.height(10.dp))
-        SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools Free", if (isAdFree) "Active" else "₹59/mo") { if (!isAdFree) onSubscribe59() }
+        SettingRowCard(Icons.Default.Send, "Follow us on Telegram", "Updates, tips SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads" support (@nexusNstudio)", "Join Channel") { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/nexusNstudio"))) }; Spacer(Modifier.height(10.dp)); SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools Free", if (isAdFree) "Active" else "₹59/mo") { if (!isAdFree) onSubscribe59() }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingCompactCard(Modifier.weight(1f), Icons.Default.Info, "About App", "v2.0") { showAboutDialog = true }

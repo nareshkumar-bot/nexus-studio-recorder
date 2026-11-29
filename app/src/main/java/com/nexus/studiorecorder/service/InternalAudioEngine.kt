@@ -18,6 +18,7 @@ class InternalAudioEngine(
     private val fps: Int, private val bitrate: Int,
     private val includeMic: Boolean, private val outFile: File
 ) {
+    private val sampleRate = 48000
     private var videoEncoder: MediaCodec? = null
     private var audioEncoder: MediaCodec? = null
     private var muxer: MediaMuxer? = null
@@ -49,7 +50,7 @@ class InternalAudioEngine(
         val surface = videoEncoder!!.createInputSurface()
         videoEncoder!!.start()
 
-        val aFmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 44100, 2).apply {
+        val aFmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 2).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 128000)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
@@ -63,12 +64,13 @@ class InternalAudioEngine(
             .addMatchingUsage(AudioAttributes.USAGE_GAME)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build()
         val recFmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(44100).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
-        val minBuf = AudioRecord.getMinBufferSize(44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+            .setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(8192)
         internalRec = AudioRecord.Builder().setAudioFormat(recFmt).setBufferSizeInBytes(minBuf * 2)
             .setAudioPlaybackCaptureConfig(pbCfg).build()
+        if (internalRec?.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Internal AudioRecord init failed")
         if (includeMic) {
-            try { micRec = AudioRecord(MediaRecorder.AudioSource.MIC, 44100, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2) }
+            try { micRec = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2) }
             catch (_: Exception) { micRec = null }
         }
 
@@ -80,7 +82,6 @@ class InternalAudioEngine(
         videoThread = Thread { drainVideo() }.also { it.start() }
         audioThread = Thread { pumpAndDrainAudio() }.also { it.start() }
     }
-
     private fun startMuxerIfReady() {
         if (!muxerStarted && videoTrack >= 0 && audioTrack >= 0) { muxer?.start(); muxerStarted = true }
     }
@@ -97,6 +98,7 @@ class InternalAudioEngine(
             } else if (idx >= 0) {
                 val buf = enc.getOutputBuffer(idx)
                 if (buf != null && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && !isPaused) {
+                    buf.position(info.offset); buf.limit(info.offset + info.size)
                     synchronized(muxerLock) {
                         if (muxerStarted) {
                             val pts = maxOf(lastPts + 1L, (System.nanoTime() - startNs) / 1000L)
@@ -117,6 +119,7 @@ class InternalAudioEngine(
         val pcmMic = ByteArray(2048)
         val info = MediaCodec.BufferInfo()
         var totalFrames = 0L
+        var lastAudioPts = 0L
         while (running) {
             val read = intRec.read(pcmInt, 0, pcmInt.size)
             if (read > 0 && !isPaused) {
@@ -138,7 +141,7 @@ class InternalAudioEngine(
                     inBuf.clear()
                     val chunk = minOf(read - offset, inBuf.remaining())
                     inBuf.put(pcmInt, offset, chunk)
-                    val ptsUs = totalFrames * 1_000_000L / 44100L
+                    val ptsUs = totalFrames * 1_000_000L / sampleRate
                     totalFrames += (chunk / 4)
                     try { enc.queueInputBuffer(inIdx, 0, chunk, ptsUs, 0) } catch (_: Exception) {}
                     offset += chunk
@@ -151,6 +154,9 @@ class InternalAudioEngine(
                 } else {
                     val outBuf = enc.getOutputBuffer(outIdx)
                     if (outBuf != null && info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && !isPaused) {
+                        outBuf.position(info.offset); outBuf.limit(info.offset + info.size)
+                        val pts = maxOf(lastAudioPts + 1L, info.presentationTimeUs)
+                        lastAudioPts = pts; info.presentationTimeUs = pts
                         synchronized(muxerLock) { if (muxerStarted) try { muxer?.writeSampleData(audioTrack, outBuf, info) } catch (_: Exception) {} }
                     }
                     try { enc.releaseOutputBuffer(outIdx, false) } catch (_: Exception) {}
