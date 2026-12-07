@@ -1,4 +1,7 @@
 package com.nexus.studiorecorder.ui
+import com.nexus.studiorecorder.data.AppPrefs
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.nexus.studiorecorder.service.FacecamOverlayService
 import com.nexus.studiorecorder.data.VideoCompressor
 import androidx.core.content.ContextCompat
@@ -219,6 +222,33 @@ fun ToolsScreen(
                 camLauncher.launch(Manifest.permission.CAMERA)
             } else {
                 ContextCompat.startForegroundService(fCtx, Intent(fCtx, FacecamOverlayService::class.java).apply { action = FacecamOverlayService.ACTION_START })
+            }
+        }
+        var fcShape by remember { mutableStateOf(AppPrefs(fCtx).loadConfig().facecamShape) }
+        var fcSize by remember { mutableStateOf(AppPrefs(fCtx).loadConfig().facecamSize) }
+        fun updateFacecam(shape: String = fcShape, size: String = fcSize) {
+            fcShape = shape; fcSize = size
+            val ap = AppPrefs(fCtx)
+            ap.saveConfig(ap.loadConfig().copy(facecamShape = shape, facecamSize = size))
+            if (facecamOn) fCtx.startService(Intent(fCtx, FacecamOverlayService::class.java).apply { action = FacecamOverlayService.ACTION_UPDATE })
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Facecam Shape & Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Circle", "Rounded", "Square", "Portrait", "Landscape").forEach { sh ->
+                        FilterChip(selected = fcShape == sh, onClick = { updateFacecam(shape = sh) }, label = { Text(sh) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Small", "Medium", "Large").forEach { sz ->
+                        FilterChip(selected = fcSize == sz, onClick = { updateFacecam(size = sz) }, label = { Text(sz) })
+                    }
+                }
             }
         }
         ToolSwitchRow(Icons.Default.SportsEsports, "Gaming Mode (No Lag)", "Smooth 60 FPS hardware capture", config.recordingMode.startsWith("Gaming")) { on ->

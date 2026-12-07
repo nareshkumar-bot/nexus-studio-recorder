@@ -30,8 +30,7 @@ object AdManager {
     private const val COOLDOWN_MS = 180_000L
 
     fun init(context: Context) {
-        MobileAds.initialize(context) {}
-        preloadInterstitial(context)
+        MobileAds.initialize(context) { preloadInterstitial(context) }
     }
 
     fun preloadInterstitial(context: Context) {

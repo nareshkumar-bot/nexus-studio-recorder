@@ -18,10 +18,12 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.nexus.studiorecorder.data.AppPrefs
 
 class FacecamOverlayService : Service() {
     companion object {
         const val ACTION_START = "com.nexus.FACECAM_START"
+        const val ACTION_UPDATE = "com.nexus.FACECAM_UPDATE"
         const val ACTION_STOP = "com.nexus.FACECAM_STOP"
         private const val CH_ID = "nexus_facecam_ch"
         private const val NOTIF_ID = 202
@@ -29,7 +31,8 @@ class FacecamOverlayService : Service() {
 
     private var wm: WindowManager? = null
     private var rootView: FrameLayout? = null
-    private var textureView: TextureView? = null
+    private var closeBtn: TextView? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var bgThread: HandlerThread? = null
@@ -38,11 +41,14 @@ class FacecamOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        when (intent?.action) {
+            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_UPDATE -> { if (rootView != null) applyShapeAndSize(); return START_STICKY }
+        }
         val hasCam = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (!hasCam || !Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         startFgNotification()
-        if (rootView == null) setupOverlay()
+        if (rootView == null) setupOverlay() else applyShapeAndSize()
         RecordingState.isFacecamRunning.value = true
         return START_STICKY
     }
@@ -62,35 +68,26 @@ class FacecamOverlayService : Service() {
     private fun setupOverlay() {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val dp = resources.displayMetrics.density
-        val size = (128 * dp).toInt()
         val lp = WindowManager.LayoutParams(
-            size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            (132 * dp).toInt(), (132 * dp).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = (20 * dp).toInt(); y = (160 * dp).toInt() }
+        layoutParams = lp
 
-        val box = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(Color.BLACK)
-                setStroke((3 * dp).toInt(), Color.parseColor("#7C3AED"))
-            }
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height) }
-            }
-            clipToOutline = true
-        }
+        val box = FrameLayout(this).apply { clipToOutline = true }
         val tv = TextureView(this)
         box.addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        val closeBtn = TextView(this).apply {
-            text = "×"; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        val cBtn = TextView(this).apply {
+            text = "×"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#CC111827")) }
             setOnClickListener { stopSelf() }
         }
         val cSize = (24 * dp).toInt()
-        box.addView(closeBtn, FrameLayout.LayoutParams(cSize, cSize, Gravity.TOP or Gravity.END).apply {
-            topMargin = (8 * dp).toInt(); marginEnd = (8 * dp).toInt()
-        })
+        box.addView(cBtn, FrameLayout.LayoutParams(cSize, cSize, Gravity.TOP or Gravity.END))
+        closeBtn = cBtn; rootView = box
 
         var ix = 0; var iy = 0; var tx = 0f; var ty = 0f
         box.setOnTouchListener { _, ev ->
@@ -104,17 +101,48 @@ class FacecamOverlayService : Service() {
             }
         }
         tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { openFrontCamera(st, w, h) }
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { openFrontCamera(st) }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean = true
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
         }
-        rootView = box; textureView = tv
-        try { wm?.addView(box, lp) } catch (_: Exception) { stopSelf() }
+        try { wm?.addView(box, lp); applyShapeAndSize() } catch (_: Exception) { stopSelf() }
+    }
+
+    private fun applyShapeAndSize() {
+        val box = rootView ?: return; val lp = layoutParams ?: return
+        val cfg = AppPrefs(this).loadConfig()
+        val dp = resources.displayMetrics.density
+        val base = when (cfg.facecamSize) { "Small" -> 96f; "Large" -> 176f; else -> 132f }
+        val (wDp, hDp) = when (cfg.facecamShape) {
+            "Portrait" -> (base * 0.82f) to (base * 1.25f)
+            "Landscape" -> (base * 1.32f) to (base * 0.85f)
+            else -> base to base
+        }
+        lp.width = (wDp * dp).toInt(); lp.height = (hDp * dp).toInt()
+        val isOval = cfg.facecamShape == "Circle"
+        val radius = when (cfg.facecamShape) { "Square" -> 4f * dp; "Rounded" -> 22f * dp; else -> 16f * dp }
+
+        box.background = GradientDrawable().apply {
+            shape = if (isOval) GradientDrawable.OVAL else GradientDrawable.RECTANGLE
+            if (!isOval) cornerRadius = radius
+            setColor(Color.BLACK); setStroke((3 * dp).toInt(), Color.parseColor("#7C3AED"))
+        }
+        box.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, o: Outline) {
+                if (isOval) o.setOval(0, 0, v.width, v.height)
+                else o.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        (closeBtn?.layoutParams as? FrameLayout.LayoutParams)?.let { clp ->
+            val m = if (isOval) (16 * dp).toInt() else (6 * dp).toInt()
+            clp.topMargin = m; clp.marginEnd = m; closeBtn?.layoutParams = clp
+        }
+        try { wm?.updateViewLayout(box, lp) } catch (_: Exception) {}
     }
 
     @Suppress("DEPRECATION")
-    private fun openFrontCamera(st: SurfaceTexture, w: Int, h: Int) {
+    private fun openFrontCamera(st: SurfaceTexture) {
         try {
             bgThread = HandlerThread("NexusCam").also { it.start() }
             bgHandler = Handler(bgThread!!.looper)
