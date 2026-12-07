@@ -13,8 +13,8 @@ android {
         applicationId = "com.nexus.studiorecorder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.3"
+        versionCode = 6
+        versionName = "2.5"
     }
 
     signingConfigs {

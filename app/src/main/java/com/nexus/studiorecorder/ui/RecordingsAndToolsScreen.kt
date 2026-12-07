@@ -1,4 +1,15 @@
 package com.nexus.studiorecorder.ui
+import com.nexus.studiorecorder.service.FacecamOverlayService
+import com.nexus.studiorecorder.data.VideoCompressor
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.provider.Settings
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.Manifest
 
 import android.widget.MediaController
 import android.widget.Toast
@@ -41,6 +52,9 @@ fun RecordingsScreen(
     val scope = rememberCoroutineScope()
     var renameTarget by remember { mutableStateOf<RecordingItem?>(null) }
     var trimTarget by remember { mutableStateOf<RecordingItem?>(null) }
+    var compressTarget by remember { mutableStateOf<RecordingItem?>(null) }
+    var compressing by remember { mutableStateOf(false) }
+    val compScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -62,6 +76,7 @@ fun RecordingsScreen(
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(text = { Text("Play") }, onClick = { menuOpen = false; onPlay(item) })
                                 DropdownMenuItem(text = { Text("Trim Video") }, onClick = { menuOpen = false; trimTarget = item })
+                                DropdownMenuItem(text = { Text("Compress Video") }, onClick = { menuOpen = false; compressTarget = item })
                                 DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renameTarget = item })
                                 DropdownMenuItem(text = { Text("Share") }, onClick = { menuOpen = false; MediaUtils.shareRecording(context, item) })
                                 DropdownMenuItem(text = { Text("Delete", color = Color(0xFFDC2626)) }, onClick = {
@@ -87,6 +102,35 @@ fun RecordingsScreen(
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        )
+    }
+    compressTarget?.let { item ->
+        var mbps by remember { mutableStateOf(3) }
+        AlertDialog(
+            onDismissRequest = { if (!compressing) compressTarget = null },
+            title = { Text("Compress Video", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Reduce file size of ${item.name}")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2 to "Small", 4 to "Medium", 6 to "High").forEach { (rate, label) ->
+                            FilterChip(selected = mbps == rate, onClick = { if (!compressing) mbps = rate }, label = { Text(label) })
+                        }
+                    }
+                    if (compressing) Text("Compressing... please wait", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !compressing, onClick = {
+                    compressing = true
+                    compScope.launch {
+                        val ok = withContext(Dispatchers.IO) { VideoCompressor.compressVideo(context, item.uri, mbps) }
+                        compressing = false; compressTarget = null; onRefresh()
+                        Toast.makeText(context, if (ok) "Compressed video saved!" else "Compression failed", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(if (compressing) "Working..." else "Compress") }
+            },
+            dismissButton = { TextButton(enabled = !compressing, onClick = { compressTarget = null }) { Text("Cancel") } }
         )
     }
     trimTarget?.let { item ->
@@ -156,6 +200,27 @@ fun ToolsScreen(
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Studio Tools", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         ToolSwitchRow(Icons.Default.Widgets, "Floating Panel", "Show movable control bubble", isOverlayRunning) { onToggleOverlay() }
+        val fCtx = androidx.compose.ui.platform.LocalContext.current
+        val facecamOn by RecordingState.isFacecamRunning.collectAsState()
+        val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted && Settings.canDrawOverlays(fCtx)) {
+                ContextCompat.startForegroundService(fCtx, Intent(fCtx, FacecamOverlayService::class.java).apply { action = FacecamOverlayService.ACTION_START })
+            } else {
+                Toast.makeText(fCtx, "Camera & Overlay permission required", Toast.LENGTH_SHORT).show()
+            }
+        }
+        ToolSwitchRow(Icons.Default.Face, "Facecam Overlay", "Movable front-camera bubble", facecamOn) {
+            if (facecamOn) {
+                fCtx.startService(Intent(fCtx, FacecamOverlayService::class.java).apply { action = FacecamOverlayService.ACTION_STOP })
+            } else if (!Settings.canDrawOverlays(fCtx)) {
+                Toast.makeText(fCtx, "Enable Display over other apps first", Toast.LENGTH_SHORT).show()
+                fCtx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${fCtx.packageName}")))
+            } else if (ContextCompat.checkSelfPermission(fCtx, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                camLauncher.launch(Manifest.permission.CAMERA)
+            } else {
+                ContextCompat.startForegroundService(fCtx, Intent(fCtx, FacecamOverlayService::class.java).apply { action = FacecamOverlayService.ACTION_START })
+            }
+        }
         ToolSwitchRow(Icons.Default.SportsEsports, "Gaming Mode (No Lag)", "Smooth 60 FPS hardware capture", config.recordingMode.startsWith("Gaming")) { on ->
             onUpdateConfig(if (on) config.copy(recordingMode = "Gaming (No Lag)", resolution = "1080p (FHD)", bitrateLabel = "16 Mbps", fps = "60 FPS", orientation = "Landscape") else config.copy(recordingMode = "Default"))
         }

@@ -54,6 +54,7 @@ class ScreenRecordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
+    private var shakeDetector: ShakeDetector? = null
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (RecordingState.isRecording.value && !RecordingState.isPaused.value) RecordingState.elapsedSeconds.value += 1
@@ -167,6 +168,7 @@ class ScreenRecordService : Service() {
 
             RecordingState.isRecording.value = true; RecordingState.isPaused.value = false; RecordingState.elapsedSeconds.value = 0L
             handler.removeCallbacks(timerRunnable); handler.postDelayed(timerRunnable, 1000L)
+            if (AppPrefs(this).loadConfig().shakeToStop) { shakeDetector?.stop(); shakeDetector = ShakeDetector(this) { handler.post { Toast.makeText(this, "Shake detected - saving video", Toast.LENGTH_SHORT).show(); stopRecording() } }.also { it.start() } }
             updateNotification("Recording (${cfg.audioSource})")
             Toast.makeText(this, "Recording started!", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
@@ -280,6 +282,7 @@ class ScreenRecordService : Service() {
 
     private fun stopRecording() {
         handler.removeCallbacks(timerRunnable)
+        shakeDetector?.stop(); shakeDetector = null
         try { internalEngine?.stop() } catch (_: Exception) {}
         internalEngine = null
         try { mediaRecorder?.stop() } catch (_: Exception) {}

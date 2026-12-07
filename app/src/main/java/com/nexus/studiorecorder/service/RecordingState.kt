@@ -9,6 +9,7 @@ object RecordingState {
     val elapsedSeconds = MutableStateFlow(0L)
     val isOverlayRunning = MutableStateFlow(false)
     val isBrushActive = MutableStateFlow(false)
+    val isFacecamRunning = MutableStateFlow(false)
     val recordingsVersion = MutableStateFlow(0)
     val uiEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
