@@ -1,4 +1,3 @@
--repackageclasses 'o'
 -allowaccessmodification
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 

@@ -123,9 +123,9 @@ fun SettingsScreen(
         SettingRowCard(Icons.Default.Palette, "Theme", null, config.themeMode) { openPicker("Theme", listOf("Light", "Dark")) { onUpdateConfig(config.copy(themeMode = it)) } }
         Spacer(Modifier.height(10.dp))
         SettingRowCard(Icons.Default.Send, "Follow us on Telegram", "Updates, tips and support (@nexusNstudio)", "Join Channel") { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/nexusNstudio"))) }
-        SettingRowCard(Icons.Default.Feedback, "Send Tester Feedback", "Report bugs or suggest features (v2.5)", "Send") {
+        SettingRowCard(Icons.Default.Feedback, "Send Tester Feedback", "Report bugs or suggest features (v2.6)", "Send") {
             val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:mukeshkumawat123456789asd1asd@gmail.com")).apply {
-                putExtra(Intent.EXTRA_SUBJECT, "Nexus Studio Recorder v2.5 Feedback")
+                putExtra(Intent.EXTRA_SUBJECT, "Nexus Studio Recorder v2.6 Feedback")
                 putExtra(Intent.EXTRA_TEXT, "Device: ${android.os.Build.MODEL} (Android ${android.os.Build.VERSION.RELEASE})\n\nMy Feedback:\n")
             }
             try { context.startActivity(Intent.createChooser(mail, "Send Feedback")) }
@@ -135,7 +135,7 @@ fun SettingsScreen(
         SettingRowCard(Icons.Default.WorkspacePremium, "Remove Ads", if (isAdFree) "Ad-Free Pro Active" else "Only ₹59/mo • All tools Free", if (isAdFree) "Active" else "₹59/mo") { if (!isAdFree) onSubscribe59() }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingCompactCard(Modifier.weight(1f), Icons.Default.Info, "About App", "v2.5") { showAboutDialog = true }
+            SettingCompactCard(Modifier.weight(1f), Icons.Default.Info, "About App", "v2.6") { showAboutDialog = true }
             SettingCompactCard(Modifier.weight(1f), Icons.Default.PrivacyTip, "Privacy Policy", "Read") { showPrivacyDialog = true }
         }
         Spacer(Modifier.height(20.dp))
@@ -149,7 +149,7 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { showFolderDialog = false }) { Text("Cancel") } })
     }
     if (showAboutDialog) {
-        AlertDialog(onDismissRequest = { showAboutDialog = false }, title = { Text("Nexus Studio Recorder v2.5", fontWeight = FontWeight.Bold) },
+        AlertDialog(onDismissRequest = { showAboutDialog = false }, title = { Text("Nexus Studio Recorder v2.6", fontWeight = FontWeight.Bold) },
             text = { Text("Developed by Nexus Studio.\nHigh-performance Android screen recorder with 2K/4K support, Gaming Mode, Floating Controls & Video Trimmer.") },
             confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text("OK") } })
     }

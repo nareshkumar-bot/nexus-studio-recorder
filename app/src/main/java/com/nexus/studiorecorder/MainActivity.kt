@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         setContent { NexusAppRoot() }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }; override fun onResume() { super.onResume(); billing.queryActiveSubs() }; override fun onDestroy() { billing.disconnect(); super.onDestroy() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }; override fun onResume() { super.onResume(); if (::billing.isInitialized) billing.queryActiveSubs() }; override fun onDestroy() { if (::billing.isInitialized) billing.disconnect(); super.onDestroy() }
 
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra("open_tab")?.let { currentTabState.value = it }
@@ -229,7 +229,7 @@ class MainActivity : ComponentActivity() {
                             onOpenRecordings = { currentTab = "recordings" }, onBatteryStability = { openBatteryOpt() })
                         "account" -> AccountTabScreen(prefs = prefs, user = user, isAdFree = isAdFree, onUserChanged = { user = it },
                             onGoogleSignInClick = { launchGoogleSignIn() }, onSubscribe59Click = { billing.launchSubscribe(this@MainActivity) },
-                            onRestorePurchaseClick = { billing.queryActiveSubs(); Toast.makeText(this@MainActivity, "Checking purchases...", Toast.LENGTH_SHORT).show() })
+                            onRestorePurchaseClick = { if (::billing.isInitialized) billing.queryActiveSubs(); Toast.makeText(this@MainActivity, "Checking purchases...", Toast.LENGTH_SHORT).show() })
                         "settings" -> SettingsScreen(config = config, isAdFree = isAdFree,
                             onUpdateConfig = { newCfg ->
                                 val sizeChanged = newCfg.bubbleSize != config.bubbleSize
