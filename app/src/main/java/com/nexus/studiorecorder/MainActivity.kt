@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
         pendingScreenshotOnly = screenshotOnly
         val needed = mutableListOf(Manifest.permission.RECORD_AUDIO).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS); add()
+                add(Manifest.permission.POST_NOTIFICATIONS)
             } else add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isEmpty()) launchScreenCapturePrompt() else permLauncher.launch(needed.toTypedArray())
